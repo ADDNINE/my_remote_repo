@@ -52,16 +52,6 @@
     .dark ::-webkit-scrollbar-thumb:hover {
       background: #9ca3af;
     }
-
-    /* 내부 플레이어 작동 시 재생 바 애니메이션 효과 */
-    @keyframes soundWave {
-      0%, 100% { height: 8px; }
-      50% { height: 32px; }
-    }
-    .animate-wave-1 { animation: soundWave 0.6s ease-in-out infinite alternate; }
-    .animate-wave-2 { animation: soundWave 0.4s ease-in-out infinite alternate 0.15s; }
-    .animate-wave-3 { animation: soundWave 0.8s ease-in-out infinite alternate 0.05s; }
-    .animate-wave-4 { animation: soundWave 0.5s ease-in-out infinite alternate 0.2s; }
   </style>
 </head>
 <body class="overflow-x-hidden bg-slate-50 text-zinc-900 dark:bg-[#0f1115] dark:text-slate-200">
@@ -326,21 +316,8 @@
               <span>닫기</span>
             </button>
           </div>
-          <div class="w-full h-full flex-grow relative bg-black" id="player-wrapper">
-            <!-- [구조 변경] API 연동을 위해 iframe 노드를 JS단에서 완벽 동적 제어하도록 래퍼로 묶음 -->
-            
-            <!-- 임베드 제한 감지 시 노출될 내부 감성 플레이어 폴백 UI -->
-            <div id="modal-video-fallback" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-zinc-950 hidden">
-              <!-- 주파수 형태의 디자인 바 -->
-              <div class="flex space-x-1.5 mb-5 items-end h-8">
-                <div class="w-1 bg-red-500 rounded-full animate-wave-1"></div>
-                <div class="w-1 bg-red-500 rounded-full animate-wave-2"></div>
-                <div class="w-1 bg-red-500 rounded-full animate-wave-3"></div>
-                <div class="w-1 bg-red-500 rounded-full animate-wave-4"></div>
-              </div>
-              <h6 id="fallback-track-title" class="text-sm font-bold text-white mb-2 tracking-wide font-serif-eng"></h6>
-              <p id="fallback-track-desc" class="text-[10px] text-zinc-400 max-w-[85%] leading-relaxed font-light"></p>
-            </div>
+          <div class="w-full h-full flex-grow relative bg-black">
+            <iframe id="modal-video-iframe" class="absolute inset-0 w-full h-full" src="" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
           </div>
         </div>
 
@@ -369,7 +346,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-zinc-400" viewBox="0 0 20 20" fill="currentColor">
               <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
             </svg>
-            <span>곡을 클릭하면 웹사이트 이탈 없이 내부 플레이어 레이어에서 감상할 수 있습니다.</span>
+            <span>곡을 클릭하면 좌측 영역에 유튜브 비디오가 실시간으로 재생됩니다.</span>
           </div>
 
           <!-- 트랙리스트 생성되는 공간 -->
@@ -404,15 +381,6 @@
   </footer>
 
   <script>
-    // 유튜브 공식 Iframe Player API 비동기 로드 스크립트 강제 삽입
-    const tag = document.createElement('script');
-    tag.src = "https://www.youtube.com/iframe_api";
-    const firstScriptTag = document.getElementsByTagName('script')[0];
-    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
-
-    // 유튜브 플레이어 인스턴스 전역 제어 변수
-    let ytPlayer = null;
-
     // 1. 넬 가사 아카이브 데이터
     const lyricsData = [
       {
@@ -459,6 +427,7 @@
       const lyricTextEl = document.getElementById('lyric-text');
       const lyricSongEl = document.getElementById('lyric-song');
       
+      // 페이드 아웃 효과
       lyricTextEl.classList.add('blur-[4px]', 'opacity-0');
       lyricSongEl.classList.add('opacity-0');
 
@@ -469,27 +438,39 @@
         lyricTextEl.innerText = `"${currentData.text}"`;
         lyricSongEl.innerHTML = `— <span class="font-serif-eng">${currentData.song}</span> (${currentData.album})`;
         
+        // 페이드 인 효과
         lyricTextEl.classList.remove('blur-[4px]', 'opacity-0');
         lyricSongEl.classList.remove('opacity-0');
       }, 400);
     });
 
-    // 넬 주요곡 전용 유튜브 비디오 ID 매핑 테이블
+    // 넬 주요곡 전용 유튜브 비디오 ID 매핑 테이블 (공식 고화질 뮤직비디오 매칭 우선)
     const youtubeTrackIds = {
+      // 10집
       "Sweet Delusion": "gZ2N-lR3t0g",
       "Losers Recipe (Feat. TABLO)": "Y_4P6pZ_G4I",
+      // 9집
       "유희": "LgZ8qT4fSko",
       "위로": "86-M_9g7pYc",
+      // 8집
       "오분 뒤에 봐": "S7pL-2u8-3E",
+      // 7집
       "Dream Catcher": "NHe6m2WfSbg",
       "희망고문": "qYwZ0NWehK0",
+      // 6집
       "지구가 태양을 네 번": "7D8STv_I6G8",
+      // 5집
       "그리고, 남겨진 것들": "Y9S3z6P4G_0",
+      // 4집
       "기억을 걷는 시간": "yS_8W6_k_qA",
       "멀어지다": "U67X5I2m01I",
+      // 3집
       "마음을 잃다": "U89S_A2v-b0",
+      // 2집
       "Thank You": "1W1D62WzbyQ",
+      // 1집
       "Stay": "Lsz78t_2b3o",
+      // 싱글 & EP 전설 트랙들
       "Hollow": "CjK5G23_D-I",
       "Still Sunset": "qUfD9lVIsdI",
       "헤어지기로 해": "7kG76Z0-u88",
@@ -504,7 +485,7 @@
       "믿어선 안될 말": "N3C_21bQkZ8"
     };
 
-    // 넬 전체 정규 앨범 및 싱글 & EP 원본 데이터베이스
+    // 넬 전체 정규 앨범 및 싱글 & EP를 담은 시간 역순 정렬 원본 데이터베이스
     const albumsData = [
       {
         title: "10집 - X",
@@ -669,7 +650,7 @@
         title: "6집 - Newton's Apple",
         year: "2014",
         category: "studio",
-        desc: "중력 3부작의 완성형 대미를 장식하는 명품 피날레 정규 6집. 거부할 수 없이 끌어당기는 사랑과 우연, 그리고 이별의 운명을 시적인 밴드 텍스처로 담았습니다.",
+        desc: "중력 3부작의 완성형 대미를 장식하는 명품 피날레 정규 6집. 거부할 수 없이 끌어당기는 사랑และ 우연, 그리고 이별의 운명을 시적인 밴드 텍스처로 담았습니다.",
         image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=600&q=80", 
         tracks: [
           { number: "01", title: "Decompose", isTitle: false },
@@ -892,13 +873,14 @@
       }
     ];
 
-    // 3. 인메모리 방명록 데이터 및 렌더링 로직
+    // 3. 인메모리 방명록 데이터 및 렌더링 로직 (비어있는 초기상태 유지)
     let comments = [];
 
     function renderComments() {
       const feed = document.getElementById('guestbook-feed');
       feed.innerHTML = '';
 
+      // 비어있을 때 품격있는 감성 플레이스홀더 렌더링
       if (comments.length === 0) {
         feed.innerHTML = `
           <div class="flex flex-col items-center justify-center p-12 text-center border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white/40 dark:bg-zinc-900/10 min-h-[300px]">
@@ -968,9 +950,11 @@
         date: formattedDate
       };
 
+      // 최신 댓글을 맨 위로 추가
       comments.unshift(newComment);
       renderComments();
 
+      // 입력 필드 초기화
       authorInput.value = '';
       textInput.value = '';
     }
@@ -981,12 +965,14 @@
       grid.innerHTML = '';
 
       albumsData.forEach((album, index) => {
+        // 'all'이 아니며, 카테고리가 다르면 렌더링 스킵
         if (filterType !== 'all' && album.category !== filterType) return;
 
         const card = document.createElement('div');
         card.className = "group relative bg-zinc-100 dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm hover:shadow-lg hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-300 cursor-pointer transform hover:-translate-y-1 flex flex-col justify-between";
         card.setAttribute('onclick', `openAlbumModal(${index})`);
 
+        // 음반 형식 태그 포맷팅
         const typeBadge = album.category === 'studio' ? '정규 앨범' : '싱글 & EP';
         const badgeColor = album.category === 'studio' 
           ? 'bg-zinc-900/10 text-zinc-700 border-zinc-300 dark:bg-white/10 dark:text-zinc-300 dark:border-zinc-700' 
@@ -994,6 +980,7 @@
 
         card.innerHTML = `
           <div>
+            <!-- 가사집을 연상케 하는 고감도 이미지 영역 -->
             <div class="relative w-full h-56 bg-zinc-200 dark:bg-zinc-950 overflow-hidden">
               <img 
                 src="${album.image}" 
@@ -1005,6 +992,7 @@
               <span class="absolute top-4 right-4 text-[9px] tracking-widest font-bold ${badgeColor} px-2.5 py-1 rounded-full uppercase border">${typeBadge}</span>
             </div>
 
+            <!-- 내용 텍스트 -->
             <div class="p-5">
               <span class="text-xs font-serif-eng text-zinc-400 dark:text-zinc-500 font-semibold tracking-wider">${album.year} Released</span>
               <h4 class="text-lg font-bold text-zinc-900 dark:text-white mt-1 group-hover:text-zinc-700 dark:group-hover:text-zinc-300 transition-colors">${album.title}</h4>
@@ -1012,6 +1000,7 @@
             </div>
           </div>
 
+          <!-- 상호작용 유도 풋바 -->
           <div class="px-5 py-3 border-t border-zinc-200 dark:border-zinc-900 bg-zinc-200/20 dark:bg-zinc-950/40 flex justify-between items-center text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-900 dark:group-hover:text-white transition-colors duration-200">
             <span class="text-[10px] tracking-wider font-semibold">VIEW TRACKLIST</span>
             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transform group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1023,12 +1012,14 @@
       });
     }
 
+    // 앨범 필터 토글 제어
     function filterAlbums(type) {
       document.querySelectorAll('.album-filter-btn').forEach(btn => {
         btn.className = "album-filter-btn px-4 py-1.5 rounded-full text-xs font-semibold tracking-wider transition-all duration-300 bg-zinc-100 text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white";
       });
 
       const activeBtn = document.getElementById(`btn-${type}`);
+      // 라이트/다크에 연동되도록 토글 구조 설정
       if (document.documentElement.classList.contains('dark')) {
         activeBtn.className = "album-filter-btn px-4 py-1.5 rounded-full text-xs font-semibold tracking-wider transition-all duration-300 bg-white text-zinc-950 shadow-md";
       } else {
@@ -1044,6 +1035,7 @@
       const modal = document.getElementById('album-modal');
       const content = document.getElementById('modal-content');
 
+      // 요소 주입
       document.getElementById('modal-album-title').innerText = album.title;
       document.getElementById('modal-album-year').innerText = `${album.year} 발매`;
       document.getElementById('modal-album-desc').innerText = album.desc;
@@ -1056,6 +1048,7 @@
         this.parentNode.style.background = 'linear-gradient(135deg, #1f1f1f, #0d0d0d)';
       };
 
+      // 트랙리스트 주입
       const trackListContainer = document.getElementById('modal-track-list');
       trackListContainer.innerHTML = '';
       document.getElementById('modal-track-count').innerText = `${album.tracks.length} tracks`;
@@ -1064,6 +1057,7 @@
         const li = document.createElement('li');
         li.className = `group flex items-center justify-between p-2.5 rounded-xl transition-all border border-transparent hover:border-zinc-200 dark:hover:border-zinc-800 cursor-pointer ${track.isTitle ? 'bg-zinc-100 dark:bg-zinc-800/60 border-l-2 border-zinc-900 dark:border-white' : 'hover:bg-zinc-50 dark:hover:bg-zinc-900/40'}`;
         
+        // [수정] 따옴표 차단을 위해 객체 자체에 직접 함수를 연결합니다.
         li.onclick = () => playTrackVideo(track.title);
 
         li.innerHTML = `
@@ -1082,98 +1076,37 @@
         trackListContainer.appendChild(li);
       });
 
+      // 열기 애니메이션
       modal.classList.remove('pointer-events-none', 'opacity-0');
       content.classList.remove('scale-95');
       content.classList.add('scale-100');
-      document.body.classList.add('overflow-hidden');
+      document.body.classList.add('overflow-hidden'); // 배경 스크롤 차단
     }
 
-    // 6. [대폭 업그레이드] 유튜브 공식 API 기반 실시간 에러 핸들링 재생 함수
+    // 6. 유튜브 비디오 트랙 재생 함수
     function playTrackVideo(title) {
       const container = document.getElementById('modal-video-container');
-      const wrapper = document.getElementById('player-wrapper');
-      const fallback = document.getElementById('modal-video-fallback');
+      const iframe = document.getElementById('modal-video-iframe');
       const titleLabel = document.getElementById('playing-track-title');
 
-      titleLabel.innerText = `재생 중: NELL - ${title}`;
-      container.classList.remove('hidden');
-
-      // 잔여 플레이어 인스턴스가 존재할 경우 완벽히 초기화 및 제거 (중복 스크립트 충돌 방지)
-      if (ytPlayer && typeof ytPlayer.destroy === 'function') {
-        try { ytPlayer.destroy(); } catch(e){}
-        ytPlayer = null;
-      }
-      
-      const oldIframe = document.getElementById('modal-video-iframe');
-      if (oldIframe) oldIframe.remove();
-
-      const videoId = youtubeTrackIds[title];
-
-      if (videoId) {
-        fallback.classList.add('hidden');
-        
-        // API 타겟팅용 비디오 DOM 노드 동적 생성
-        const targetDiv = document.createElement('div');
-        targetDiv.id = 'modal-video-iframe';
-        targetDiv.className = 'absolute inset-0 w-full h-full';
-        wrapper.insertBefore(targetDiv, fallback);
-
-        // 유튜브 Iframe API 인터페이스 생성
-        ytPlayer = new YT.Player('modal-video-iframe', {
-          videoId: videoId,
-          playerVars: {
-            'autoplay': 1,
-            'enablejsapi': 1,
-            'rel': 0,
-            'origin': window.location.origin || '*'
-          },
-          events: {
-            // 153 에러를 포함한 스트리밍 차단 상태(101, 150)를 감지하는 리스너 바인딩
-            'onError': (event) => {
-              console.warn("유튜브 내부 임베드 제한 감지 (Error Code: " + event.data + ")");
-              showFallbackPlayer(title, true);
-            }
-          }
-        });
+      // 매핑 테이블에 등록된 곡인지 안전하게 검사
+      if (youtubeTrackIds[title]) {
+        titleLabel.innerText = `재생 중: NELL - ${title}`;
+        const embedUrl = `https://www.youtube.com/embed/${youtubeTrackIds[title]}?autoplay=1&enablejsapi=1&rel=0`;
+        iframe.src = embedUrl;
+        container.classList.remove('hidden');
       } else {
-        showFallbackPlayer(title, false);
+        // 지원 중단된 listType=search 대신 유튜브 검색 결과 페이지를 새 탭으로 안정적으로 열어줍니다.
+        const query = encodeURIComponent(`넬 ${title}`);
+        window.open(`https://www.youtube.com/results?search_query=${query}`, '_blank');
       }
     }
 
-    // 에러 발생 시 외부 창 전환 없이 앱 내부 디자인으로 마스킹하는 폴백 컨트롤러
-    function showFallbackPlayer(title, isBlocked = false) {
-      const oldIframe = document.getElementById('modal-video-iframe');
-      if (oldIframe) oldIframe.classList.add('hidden');
-      
-      const fallback = document.getElementById('modal-video-fallback');
-      const fallbackTitle = document.getElementById('fallback-track-title');
-      const fallbackDesc = document.getElementById('fallback-track-desc');
-
-      if (fallback) {
-        fallbackTitle.innerText = title;
-        if (isBlocked) {
-          fallbackDesc.innerHTML = `유튜브 저작권/기획사 정책 또는 로컬 환경(file://) 실행 제한으로 인해<br>이 곡은 외부 웹사이트 임베드 재생이 차단되었습니다.<br><span class="text-rose-400 font-medium">아카이브 아웃풋 이탈 방지를 위해 전용 비주얼라이저 모드로 대체 재생합니다.</span>`;
-        } else {
-          fallbackDesc.innerHTML = `본 아카이브 내부 재생용 비디오 링크 준비 중입니다.<br><span class="text-zinc-400">youtubeTrackIds</span> 테이블에 곡의 고유 유튜브 ID를 매핑하면 뮤직비디오가 상영됩니다.`;
-        }
-        fallback.classList.remove('hidden');
-      }
-    }
-
-    // 유튜브 비디오 및 폴백 정지 함수
+    // 유튜브 비디오 정지 함수
     function stopTrackVideo() {
       const container = document.getElementById('modal-video-container');
-      const fallback = document.getElementById('modal-video-fallback');
-      
-      if (ytPlayer && typeof ytPlayer.destroy === 'function') {
-        try { ytPlayer.destroy(); } catch(e){}
-        ytPlayer = null;
-      }
-      
-      const oldIframe = document.getElementById('modal-video-iframe');
-      if (oldIframe) oldIframe.remove();
-      
-      fallback.classList.add('hidden');
+      const iframe = document.getElementById('modal-video-iframe');
+      iframe.src = ""; // 스트림을 날려 재생 및 사운드 즉시 차단
       container.classList.add('hidden');
     }
 
@@ -1181,14 +1114,16 @@
       const modal = document.getElementById('album-modal');
       const content = document.getElementById('modal-content');
 
+      // 모달이 완전히 닫히면 미디어 소리도 완전 뮤트/정지
       stopTrackVideo();
 
       modal.classList.add('pointer-events-none', 'opacity-0');
       content.classList.remove('scale-100');
       content.classList.add('scale-95');
-      document.body.classList.remove('overflow-hidden');
+      document.body.classList.remove('overflow-hidden'); // 스크롤 복구
     }
 
+    // 모달 바깥부분 탭하여 닫기
     document.getElementById('album-modal').addEventListener('click', (e) => {
       if (e.target === document.getElementById('album-modal')) {
         closeAlbumModal();
@@ -1201,10 +1136,12 @@
     function initChart(isDarkMode) {
       const ctx = document.getElementById('activityChart').getContext('2d');
       
+      // 혹시 기존 차트가 존재하면 완벽 삭제하여 중복 드로잉 이슈 차단
       if (activityChartInstance) {
         activityChartInstance.destroy();
       }
 
+      // 그라디언트 설정
       const gradient = ctx.createLinearGradient(0, 0, 0, 400);
       if (isDarkMode) {
         gradient.addColorStop(0, 'rgba(255, 255, 255, 0.2)');
@@ -1234,7 +1171,7 @@
             pointHoverRadius: 8,
             backgroundColor: gradient,
             fill: true,
-            tension: 0.35
+            tension: 0.35 // 미려한 곡선 효과
           }]
         },
         options: {
@@ -1242,7 +1179,7 @@
           maintainAspectRatio: false,
           plugins: {
             legend: {
-              display: false
+              display: false // 미니멀리즘 디자인을 위해 범례 숨김
             }
           },
           scales: {
@@ -1285,14 +1222,15 @@
         document.documentElement.classList.add('dark');
         sunIcon.classList.remove('hidden');
         moonIcon.classList.add('hidden');
-        initChart(true);
+        initChart(true); // 다크모드 전용 차트로 재생성
       } else {
         document.documentElement.classList.remove('dark');
         sunIcon.classList.add('hidden');
         moonIcon.classList.remove('hidden');
-        initChart(false);
+        initChart(false); // 라이트모드 전용 차트로 재생성
       }
 
+      // 필터 탭 스타일 갱신을 위해 현재 선택된 필터 다시 트리거
       const activeFilter = document.querySelector('.album-filter-btn[class*="shadow-md"]');
       if (activeFilter) {
         const filterId = activeFilter.id.replace('btn-', '');
@@ -1308,6 +1246,7 @@
 
     // 초기화
     window.onload = function() {
+      // 기본 테마 다크모드로 세팅
       applyTheme('dark');
       renderAlbums('all');
       renderComments();
